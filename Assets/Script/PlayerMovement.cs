@@ -52,5 +52,48 @@ public class PlayerMovement : MonoBehaviour
 
         isMoving = false;
         Debug.Log($"玩家抵達第 {currentTileIndex} 格");
+
+
+        TileProperty currentTile = mapData.tileList[currentTileIndex].GetComponent<TileProperty>();
+
+        if (currentTile != null && currentTile.data != null)
+        {
+            TileData data = currentTile.data; // 取得 ScriptableObject 資料
+
+            switch (data.effectType)
+            {
+                case TileEffectType.MoveSteps:
+                    int stepsToMove = data.isRandomSteps ? UnityEngine.Random.Range(1, 4) : data.steps;
+                    Debug.Log($"觸發移動效果：{stepsToMove} 步");
+                    StartCoroutine(MoveRoutine(stepsToMove)); // 再次執行移動
+                    break;
+
+                case TileEffectType.Teleport:
+                    int targetIndex = data.isRandomTeleport ? UnityEngine.Random.Range(0, mapData.tileList.Count) : data.targetTileIndex;
+                    Debug.Log($"觸發傳送效果，目標索引：{targetIndex}");
+                    TeleportTo(targetIndex); // 執行傳送方法
+                    break;
+            }
+        }
+    }
+
+    public void TeleportTo(int targetIndex)
+    {
+        // 1. 安全檢查：確保索引在地圖範圍內
+        if (targetIndex < 0 || targetIndex >= mapData.tileList.Count)
+        {
+            Debug.LogError("傳送目標超出地圖範圍！");
+            return;
+        }
+
+        // 2. 更新當前的格子索引
+        currentTileIndex = targetIndex;
+
+        // 3. 取得目標格子的座標並直接「瞬移」過去
+        Vector3 targetPos = mapData.tileList[currentTileIndex].position;
+        targetPos.y = transform.position.y; // 保持原本的高度
+        transform.position = targetPos;
+
+        Debug.Log($"玩家已傳送至第 {currentTileIndex} 格");
     }
 }
