@@ -1,106 +1,124 @@
 using UnityEngine;
-using System.Collections;
+using UnityEngine.UI;
+using System.Collections.Generic;
 
-public class PlayerMovement : MonoBehaviour
+public class GameManager : MonoBehaviour
 {
-    [Header("角色狀態")]
-    public string playerName;
-    public bool isAI; // 由 GameManager 生成時自動設定
-    private bool isMoving = false;
-    private int currentTileIndex = 0; // 紀錄目前在哪一格
+    [Header("不同造型的棋子設定")]
+    public GameObject[] playerPrefabs; // 3D 棋子模型 Prefab
 
-    [Header("地圖資料")]
-    public MapData mapData; // 連結地圖資料
+    [Header("UI 列表設定")]
+    public GameObject playerItemPrefab;   // 左側玩家資訊列的 Prefab
+    public Transform playerListContainer; // PlayerListPanel 的 Transform (掛載 Vertical Layout Group 的那個)
+    public Sprite[] playerSprites;        // 2D 角色頭像圖片 (順序需與 Prefabs 一致)
+    public GameObject rollButton;         // 擲骰子按鈕
 
-    [Header("移動設定")]
-    public float moveSpeed = 5f;    // 移動速度
-    public float pauseTime = 0.2f; // 每到一格停頓的時間
+    [Header("生成位置設定")]
+    public Transform[] startPositions;
 
-    [Header("排隊設定")]
-    public Vector3 myOffset; // 這隻棋子專屬的偏移位置
+    [Header("遊戲狀態")]
+    public List<GameObject> activePlayers = new List<GameObject>();
+    private List<PlayerUIItem> uiItems = new List<PlayerUIItem>(); // 儲存產生的 UI 項目
+    private int currentPlayerIndex = 0;
 
-    // --- 給骰子腳本或 GameManager 呼叫的入口 ---
-    public void StartMove(int steps)
+    public MapData mapData;
+
+    // 定義四個角落的偏移數值
+    private Vector3[] offsets = new Vector3[]
     {
-        if (isMoving) return;
-        StartCoroutine(MoveRoutine(steps));
-    }
+        new Vector3(-0.25f, 0, 0.25f),  // 左上
+        new Vector3(0.25f, 0, 0.25f),   // 右上
+        new Vector3(-0.25f, 0, -0.25f), // 左下
+        new Vector3(0.25f, 0, -0.25f)   // 右下
+    };
 
-    IEnumerator MoveRoutine(int steps)
+    public void StartGame(int totalCount)
     {
-        isMoving = true;
+        // 1. 清除舊棋子與舊 UI
+        foreach (GameObject p in activePlayers) { Destroy(p); }
+        activePlayers.Clear();
 
-        for (int i = 0; i < steps; i++)
+        foreach (var item in uiItems) { if (item != null) Destroy(item.gameObject); }
+        uiItems.Clear();
+
+        // 2. 生成 3D 棋子與對應 UI
+        for (int i = 0; i < totalCount; i++)
         {
-            // 1. 計算下一格索引
-            currentTileIndex = (currentTileIndex + 1) % mapData.tileList.Count;
+            // --- A. 生成 3D 棋子 ---
+            Vector3 spawnPos = startPositions[0].position + offsets[i];
+            GameObject newPlayer = Instantiate(playerPrefabs[i], spawnPos, Quaternion.identity);
+            PlayerMovement moveScript = newPlayer.GetComponent<PlayerMovement>();
 
-            // 2. 取得目標格座標並維持高度
-            Vector3 targetPos = mapData.tileList[currentTileIndex].position;
-            targetPos.y = transform.position.y;
-
-            // --- 核心修改：加上這隻棋子的專屬偏移量 ---
-            targetPos += myOffset;
-
-            targetPos.y = transform.position.y;
-
-            while (Vector3.Distance(transform.position, targetPos) > 0.01f)
+            if (moveScript != null)
             {
-                transform.position = Vector3.MoveTowards(
-                    transform.position,
-                    targetPos,
-                    moveSpeed * Time.deltaTime
-                );
-                yield return null;
+                moveScript.isAI = (i != 0);
+                moveScript.playerName = (i == 0) ? "玩家 1" : "電腦 " + i;
+                moveScript.myOffset = offsets[i];
             }
-            yield return new WaitForSeconds(pauseTime);
-        }
+            activePlayers.Add(newPlayer);
 
-        isMoving = false;
-        Debug.Log($"{playerName} 抵達第 {currentTileIndex} 格");
+            // --- B. 生成左側 UI 項目 ---
+            GameObject itemGo = Instantiate(playerItemPrefab, playerListContainer);
+            PlayerUIItem uiScript = itemGo.GetComponent<PlayerUIItem>();
 
-        // 5. 檢查格子效果
-        CheckTileEffect();
-    }
-
-    private void CheckTileEffect()
-    {
-        TileProperty currentTile = mapData.tileList[currentTileIndex].GetComponent<TileProperty>();
-
-        if (currentTile != null && currentTile.data != null)
-        {
-            TileData data = currentTile.data;
-
-            switch (data.effectType)
+            if (uiScript != null)
             {
-                case TileEffectType.MoveSteps:
-                    int stepsToMove = data.isRandomSteps ? UnityEngine.Random.Range(1, 4) : data.steps;
-                    Debug.Log($"{playerName} 觸發移動效果：{stepsToMove} 步");
-                    StartCoroutine(MoveRoutine(stepsToMove));
-                    break;
-
-                case TileEffectType.Teleport:
-                    int targetIndex = data.isRandomTeleport ? UnityEngine.Random.Range(0, mapData.tileList.Count) : data.targetTileIndex;
-                    Debug.Log($"{playerName} 觸發傳送，目標索引：{targetIndex}");
-                    TeleportTo(targetIndex);
-                    break;
+                uiScript.nameText.text = (i == 0) ? "玩家 1" : "電腦 " + i;
+                // 分配頭像圖片
+                if (i < playerSprites.Length) uiScript.playerIcon.sprite = playerSprites[i];
+                // 預設關閉箭頭
+                uiScript.arrow.SetActive(false);
+                uiItems.Add(uiScript);
             }
         }
+
+        // 3. 設定初始回合 (從玩家 1 開始)
+        SetTurn(0);
+        Debug.Log($"遊戲開始：已生成 {totalCount} 名玩家與 UI 列表。");
     }
 
-    public void TeleportTo(int targetIndex)
+    public RealPhysicsDice diceScript; // 拖入場景中的骰子
+
+    // 由 PlayerMovement 移動結束後呼叫
+    public void NextTurn()
     {
-        if (targetIndex < 0 || targetIndex >= mapData.tileList.Count)
+        // 計算下一個人的 index
+        int nextIndex = (currentPlayerIndex + 1) % activePlayers.Count;
+        SetTurn(nextIndex);
+    }
+
+    public void SetTurn(int index)
+    {
+        currentPlayerIndex = index;
+
+        // 1. 更新 UI 箭頭與亮度
+        for (int i = 0; i < uiItems.Count; i++)
         {
-            Debug.LogError("傳送目標超出地圖範圍！");
-            return;
+            uiItems[i].arrow.SetActive(i == index);
+            uiItems[i].playerIcon.color = (i == index) ? Color.white : new Color(0.5f, 0.5f, 0.5f);
         }
 
-        currentTileIndex = targetIndex;
-        Vector3 targetPos = mapData.tileList[currentTileIndex].position + myOffset;
-        targetPos.y = transform.position.y;
-        transform.position = targetPos;
+        // 2. 指派目前的棋子給骰子腳本
+        diceScript.player = activePlayers[index].GetComponent<PlayerMovement>();
 
-        Debug.Log($"{playerName} 已傳送至第 {currentTileIndex} 格");
+        // 3. 判斷玩家類型
+        if (index == 0)
+        {
+            rollButton.SetActive(true); // 真人回合，顯示按鈕
+        }
+        else
+        {
+            rollButton.SetActive(false); // 電腦回合，隱藏按鈕
+            StartCoroutine(AICustomRoutine()); // 執行電腦自動動作
+        }
+    }
+
+    System.Collections.IEnumerator AICustomRoutine()
+    {
+        Debug.Log($"電腦 {currentPlayerIndex} 思考中...");
+        yield return new WaitForSeconds(1.5f); // 模擬電腦思考時間
+
+        // 電腦自動執行擲骰
+        diceScript.RollDice();
     }
 }

@@ -24,10 +24,23 @@ public class PlayerMovement : MonoBehaviour
     {
         isMoving = true;
 
-        for (int i = 0; i < steps; i++)
+        // --- 核心修正 1：處理正負數與移動方向 ---
+        int direction = (steps >= 0) ? 1 : -1;  // 判斷是往前(1)還是退後(-1)
+        int absSteps = Mathf.Abs(steps);        // 把步數轉為絕對值，讓 for 迴圈能正常跑
+
+        for (int i = 0; i < absSteps; i++)
         {
-            // 1. 計算下一格的索引（使用 % 確保超過最後一格會回到 0）
-            currentTileIndex = (currentTileIndex + 1) % mapData.tileList.Count;
+            // --- 核心修正 2：安全的陣列輪迴計算 ---
+            if (direction == 1)
+            {
+                // 前進
+                currentTileIndex = (currentTileIndex + 1) % mapData.tileList.Count;
+            }
+            else
+            {
+                // 後退：加上地圖總長度，避免退到起點前變成負數而報錯
+                currentTileIndex = (currentTileIndex - 1 + mapData.tileList.Count) % mapData.tileList.Count;
+            }
 
             // 2. 取得目標格子的座標
             Vector3 targetPos = mapData.tileList[currentTileIndex].position;
@@ -53,7 +66,12 @@ public class PlayerMovement : MonoBehaviour
         isMoving = false;
         Debug.Log($"玩家抵達第 {currentTileIndex} 格");
 
+        // 5. 檢查格子效果 (把判斷獨立成一個方法，讓程式碼更乾淨)
+        CheckTileEffect();
+    }
 
+    private void CheckTileEffect()
+    {
         TileProperty currentTile = mapData.tileList[currentTileIndex].GetComponent<TileProperty>();
 
         if (currentTile != null && currentTile.data != null)
@@ -64,8 +82,13 @@ public class PlayerMovement : MonoBehaviour
             {
                 case TileEffectType.MoveSteps:
                     int stepsToMove = data.isRandomSteps ? UnityEngine.Random.Range(1, 4) : data.steps;
-                    Debug.Log($"觸發移動效果：{stepsToMove} 步");
-                    StartCoroutine(MoveRoutine(stepsToMove)); // 再次執行移動
+
+                    // --- 核心修正 3：防呆機制 ---
+                    if (stepsToMove != 0) // 避免設定錯誤導致步數為 0，引發無限迴圈
+                    {
+                        Debug.Log($"觸發移動效果：{stepsToMove} 步");
+                        StartCoroutine(MoveRoutine(stepsToMove)); // 再次執行移動
+                    }
                     break;
 
                 case TileEffectType.Teleport:
