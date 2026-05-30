@@ -19,3 +19,4 @@ MonoBehaviour:
   isRandomSteps: 1
   targetTileIndex: 0
   isRandomTeleport: 1
+  moneyAmount: 0

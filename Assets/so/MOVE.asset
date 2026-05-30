@@ -10,12 +10,13 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 99c573286b6849e4d927887fd4aad234, type: 3}
-  m_Name: "\u9000"
+  m_Name: MOVE
   m_EditorClassIdentifier: 
-  tileName: "\u50B3\u9001"
-  tileMaterial: {fileID: 2100000, guid: ea6388aed0f83d6489aae3642f03b550, type: 2}
-  effectType: 2
-  steps: 0
-  isRandomSteps: 1
-  targetTileIndex: 5
-  isRandomTeleport: 0
+  tileName: "\u524D\u9032"
+  tileMaterial: {fileID: 2100000, guid: c282331d463a5114bb90f839176d09d2, type: 2}
+  effectType: 1
+  steps: 1
+  isRandomSteps: 0
+  targetTileIndex: 0
+  isRandomTeleport: 1
+  moneyAmount: 0
