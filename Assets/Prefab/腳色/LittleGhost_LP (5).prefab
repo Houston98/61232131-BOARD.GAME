@@ -137,6 +137,9 @@ MonoBehaviour:
   moveSpeed: 5
   pauseTime: 0.2
   myOffset: {x: 0, y: 0, z: 0}
+  startingMoney: 1000
+  currentMoney: 0
+  playerIndex: 0
 --- !u!1 &5446477390958229031
 GameObject:
   m_ObjectHideFlags: 0
